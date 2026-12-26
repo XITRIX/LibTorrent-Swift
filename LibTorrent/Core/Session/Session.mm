@@ -171,6 +171,18 @@ std::unordered_map<lt::sha1_hash, std::unordered_map<std::string, std::unordered
     return _torrentsMap.allValues;
 }
 
+- (TorrentHandle * _Nullable)torrentForInfoHashes:(TorrentHashes *)infoHashes {
+    @synchronized (_torrentsMap) {
+        TorrentHandle *torrent = _torrentsMap[infoHashes];
+        if (torrent != nil) { return torrent; }
+
+        for (TorrentHashes *key in _torrentsMap) {
+            if ([key matches:infoHashes]) { return _torrentsMap[key]; }
+        }
+        return nil;
+    }
+}
+
 - (void)restoreSession {
     NSError *error;
     // load .torrents files
@@ -487,14 +499,18 @@ std::unordered_map<lt::sha1_hash, std::unordered_map<std::string, std::unordered
 }
 
 - (void)notifyDelegatesWithAdd:(TorrentHandle*) torrent {
-    [_torrentsMap setObject:torrent forKey: torrent.infoHashes];
+    @synchronized (_torrentsMap) {
+        [_torrentsMap setObject:torrent forKey: torrent.infoHashes];
+    }
     for (id<SessionDelegate>delegate in self.delegates) {
         [delegate torrentManager:self didAddTorrent:torrent];
     }
 }
 
 - (void)notifyDelegatesWithRemove:(TorrentHandle*) torrent {
-    [_torrentsMap removeObjectForKey: torrent.infoHashes];
+    @synchronized (_torrentsMap) {
+        [_torrentsMap removeObjectForKey: torrent.infoHashes];
+    }
     @synchronized (_automaticErrorRecoveryAttempts) {
         [_automaticErrorRecoveryAttempts removeObject:torrent.infoHashes];
     }
@@ -511,7 +527,7 @@ std::unordered_map<lt::sha1_hash, std::unordered_map<std::string, std::unordered
 
     auto hashes = [[TorrentHashes alloc] initWith:ih];
     
-    auto torrent = _torrentsMap[hashes];
+    auto torrent = [self torrentForInfoHashes:hashes];
     if (torrent == NULL) {
         torrent = [[TorrentHandle alloc] initWith:th inSession:self];
     }
@@ -528,7 +544,7 @@ std::unordered_map<lt::sha1_hash, std::unordered_map<std::string, std::unordered
         [self requestTorrentFileSave:th];
 
         auto hashes = [[TorrentHashes alloc] initWith: th.info_hashes()];
-        auto torrentHandle = _torrentsMap[hashes];
+        auto torrentHandle = [self torrentForInfoHashes:hashes];
         if (torrentHandle.isFirstLastPiecePriority) {
             [torrentHandle applyPriorityConfiguration];
         }
@@ -621,7 +637,7 @@ std::unordered_map<lt::sha1_hash, std::unordered_map<std::string, std::unordered
     if (!th.is_valid()) { return; }
 
     auto hashes = [[TorrentHashes alloc] initWith:th.info_hashes()];
-    auto torrentHandle = _torrentsMap[hashes];
+    auto torrentHandle = [self torrentForInfoHashes:hashes];
     if (torrentHandle == nil) { return; }
 
     // Automatically retry errors that point at torrent storage. Other torrent
@@ -689,7 +705,7 @@ std::unordered_map<lt::sha1_hash, std::unordered_map<std::string, std::unordered
         });
     }
 
-    auto torrentHandle = _torrentsMap[hashes];
+    auto torrentHandle = [self torrentForInfoHashes:hashes];
     auto storageUUID = torrentHandle.storageUUID;
 
     if (storageUUID != NULL) {
@@ -773,7 +789,7 @@ std::unordered_map<lt::sha1_hash, std::unordered_map<std::string, std::unordered
     NSMutableArray<NSString *> *magnetURIs = [[NSMutableArray alloc] init];
     for (NSString *storedURI in [self storedMagnetURIs]) {
         TorrentHashes *storedHashes = [self infoHashesForMagnetURI:storedURI];
-        if (newHashes != nil && [storedHashes isEqual:newHashes]) { continue; }
+        if (newHashes != nil && [storedHashes matches:newHashes]) { continue; }
         if ([storedURI caseInsensitiveCompare:magnetURI] == NSOrderedSame) { continue; }
         [magnetURIs addObject:storedURI];
     }
@@ -852,7 +868,7 @@ std::unordered_map<lt::sha1_hash, std::unordered_map<std::string, std::unordered
     BOOL didRemove = NO;
     for (NSString *magnetURI in [self storedMagnetURIs]) {
         TorrentHashes *storedHashes = [self infoHashesForMagnetURI:magnetURI];
-        if (storedHashes != nil && [storedHashes isEqual:infoHashes]) {
+        if (storedHashes != nil && [storedHashes matches:infoHashes]) {
             didRemove = YES;
             continue;
         }
@@ -867,7 +883,7 @@ std::unordered_map<lt::sha1_hash, std::unordered_map<std::string, std::unordered
 
     for (NSString *magnetURI in [self storedMagnetURIs]) {
         TorrentHashes *hashes = [self infoHashesForMagnetURI:magnetURI];
-        if (hashes != nil && _torrentsMap[hashes] != nil) {
+        if (hashes != nil && [self torrentForInfoHashes:hashes] != nil) {
             didRemoveStaleURI = YES;
             continue;
         }

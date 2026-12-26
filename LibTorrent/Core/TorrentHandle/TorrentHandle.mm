@@ -113,6 +113,11 @@ static std::vector<lt::download_priority_t> piecePrioritiesForFiles(
     return _best.hash;
 }
 
+- (BOOL)matches:(TorrentHashes *)other {
+    if (self.hasV1 && other.hasV1 && [self.v1 isEqual:other.v1]) { return YES; }
+    return self.hasV2 && other.hasV2 && [self.v2 isEqual:other.v2];
+}
+
 - (nonnull id)copyWithZone:(nullable NSZone *)zone {
     TorrentHashes* copy = [[[self class] allocWithZone:zone] init];
 

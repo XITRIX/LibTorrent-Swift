@@ -60,6 +60,9 @@ typedef NS_ENUM(NSUInteger, ErrorCode) {
 - (NSString *)fastResumePathForInfoHashes:(TorrentHashes *)infoHashes;
 - (NSString *)torrentFilePathForInfoHashes:(TorrentHashes *)infoHashes;
 
+/// Finds a torrent by either of its hashes, even if it was registered before its v2 hash was known.
+- (TorrentHandle * _Nullable)torrentForInfoHashes:(TorrentHashes *)infoHashes NS_SWIFT_NAME(torrent(for:));
+
 - (void)addDelegate:(id<SessionDelegate>)delegate;
 - (void)removeDelegate:(id<SessionDelegate>)delegate;
 
