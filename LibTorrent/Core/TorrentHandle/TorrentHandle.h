@@ -24,6 +24,10 @@ NS_SWIFT_NAME(TorrentHashes)
 @property (readonly) NSData *v1;
 @property (readonly) NSData *v2;
 @property (readonly) NSData *best;
+
+/// Whether both values identify the same torrent. A hybrid torrent added from a v1 magnet
+/// gains its v2 hash (and a different `best`) only once its metadata arrives.
+- (BOOL)matches:(TorrentHashes *)other;
 @end
 
 @interface TorrentHandle : NSObject
